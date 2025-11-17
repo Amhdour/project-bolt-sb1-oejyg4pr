@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Progress Tracker</title>
+    <style>
+        /*
+        ================================================
+        Study Progress Tracker - Single File Application
+        ================================================
+
+        Usage:
+        1. Paste your course TOC in the input area
+        2. Click "Parse & Import" to convert to checklist
+        3. Check items as you complete them
+        4. Use Pomodoro timer to track study sessions
+        5. Monitor progress and ETA in dashboard
+
+        Keyboard Shortcuts:
+        - Space: Toggle checkbox (when item focused)
+        - N: Add new item under selected module
+        - P: Start/stop Pomodoro timer
+        - Ctrl+E: Export data to JSON
+        - Ctrl+I: Import data from JSON
+
+        Features:
+        - Hierarchical checklist with modules and items
+        - Per-module and overall progress tracking
+        - Time goal tracking (default: 6hrs/day, 6 days/week)
+        - Integrated Pomodoro timer with session logging
+        - LocalStorage persistence (auto-save)
+        - JSON export/import
+        - Print-friendly progress report
+        - Responsive and accessible design
+        ================================================
+        */
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --bg-tertiary: #e9ecef;
+            --text-primary: #212529;
+            --text-secondary: #6c757d;
+            --border-color: #dee2e6;
+            --accent-primary: #0d6efd;
+            --accent-success: #198754;
+            --accent-warning: #ffc107;
+            --accent-danger: #dc3545;
+            --shadow: 0 2px 8px rgba(0,0,0,0.1);
+            --shadow-lg: 0 4px 16px rgba(0,0,0,0.15);
+        }
+
+        body.dark-theme {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #2d2d2d;
+            --bg-tertiary: #3a3a3a;
+            --text-primary: #e9ecef;
+            --text-secondary: #adb5bd;
+            --border-color: #495057;
+            --shadow: 0 2px 8px rgba(0,0,0,0.3);
+            --shadow-lg: 0 4px 16px rgba(0,0,0,0.4);
+        }
+
+        body.high-contrast {
+            --bg-primary: #000000;
+            --bg-secondary: #1a1a1a;
+            --text-primary: #ffffff;
+            --border-color: #ffffff;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            background: var(--bg-primary);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+
+        header h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        button {
+            background: var(--accent-primary);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        button.secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        button.danger {
+            background: var(--accent-danger);
+        }
+
+        button.success {
+            background: var(--accent-success);
+        }
+
+        .import-section {
+            background: var(--bg-primary);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
+        }
+
+        .import-section h2 {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 12px;
+            border: 2px solid var(--border-color);
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            resize: vertical;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        @media (max-width: 1024px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .checklist-panel {
+            background: var(--bg-primary);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .dashboard-panel {
+            background: var(--bg-primary);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: var(--shadow);
+            position: sticky;
+            top: 20px;
+        }
+
+        .module {
+            border: 2px solid var(--border-color);
+            border-radius: 8px;
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+
+        .module-header {
+            background: var(--bg-secondary);
+            padding: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: background 0.2s;
+        }
+
+        .module-header:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .module-header.collapsed .expand-icon {
+            transform: rotate(-90deg);
+        }
+
+        .expand-icon {
+            transition: transform 0.2s;
+            font-size: 20px;
+        }
+
+        .module-title {
+            flex: 1;
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .module-stats {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .module-progress-bar {
+            height: 4px;
+            background: var(--bg-tertiary);
+            margin-top: 8px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .module-progress-fill {
+            height: 100%;
+            background: var(--accent-success);
+            transition: width 0.3s;
+        }
+
+        .module-items {
+            padding: 8px;
+        }
+
+        .module-items.collapsed {
+            display: none;
+        }
+
+        .item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }
+
+        .item:hover {
+            background: var(--bg-secondary);
+        }
+
+        .item.completed {
+            opacity: 0.7;
+        }
+
+        .item.completed .item-title {
+            text-decoration: line-through;
+        }
+
+        .item-checkbox {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+
+        .item-icon {
+            font-size: 16px;
+        }
+
+        .item-title {
+            flex: 1;
+            font-size: 14px;
+        }
+
+        .item-time {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        input[type="number"] {
+            width: 60px;
+            padding: 4px 8px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-size: 12px;
+        }
+
+        .item-controls {
+            display: flex;
+            gap: 6px;
+        }
+
+        .item-controls button {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+
+        .progress-circle {
+            width: 150px;
+            height: 150px;
+            margin: 20px auto;
+            position: relative;
+        }
+
+        .progress-circle svg {
+            transform: rotate(-90deg);
+        }
+
+        .progress-circle-bg {
+            fill: none;
+            stroke: var(--bg-tertiary);
+            stroke-width: 12;
+        }
+
+        .progress-circle-fill {
+            fill: none;
+            stroke: var(--accent-success);
+            stroke-width: 12;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.3s;
+        }
+
+        .progress-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin: 20px 0;
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            padding: 12px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--accent-primary);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .pomodoro-widget {
+            background: var(--bg-secondary);
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            text-align: center;
+        }
+
+        .pomodoro-timer {
+            font-size: 48px;
+            font-weight: 700;
+            margin: 20px 0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .pomodoro-controls {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        .pomodoro-ring {
+            width: 200px;
+            height: 200px;
+            margin: 0 auto 20px;
+            position: relative;
+        }
+
+        .pomodoro-ring svg {
+            transform: rotate(-90deg);
+        }
+
+        .weekly-progress {
+            margin: 20px 0;
+        }
+
+        .weekly-bars {
+            display: flex;
+            gap: 4px;
+            height: 80px;
+            align-items: flex-end;
+            margin-top: 10px;
+        }
+
+        .day-bar {
+            flex: 1;
+            background: var(--bg-tertiary);
+            border-radius: 4px 4px 0 0;
+            position: relative;
+            min-height: 4px;
+            transition: background 0.3s;
+        }
+
+        .day-bar.active {
+            background: var(--accent-primary);
+        }
+
+        .day-bar:hover::after {
+            content: attr(data-minutes) ' min';
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--text-primary);
+            color: var(--bg-primary);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            white-space: nowrap;
+            margin-bottom: 4px;
+        }
+
+        .day-label {
+            font-size: 11px;
+            text-align: center;
+            margin-top: 4px;
+            color: var(--text-secondary);
+        }
+
+        .settings-section {
+            margin: 20px 0;
+            padding: 16px;
+            background: var(--bg-secondary);
+            border-radius: 6px;
+        }
+
+        .settings-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 8px 0;
+        }
+
+        .settings-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--bg-primary);
+            padding: 24px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .close-btn {
+            background: none;
+            color: var(--text-secondary);
+            font-size: 24px;
+            padding: 0;
+            width: 32px;
+            height: 32px;
+        }
+
+        .session-history {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .session-item {
+            padding: 8px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 13px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+
+        .eta-section {
+            background: var(--bg-secondary);
+            padding: 16px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+
+        .eta-value {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--accent-primary);
+            margin-top: 8px;
+        }
+
+        @media print {
+            body {
+                background: white;
+            }
+
+            .header-controls,
+            .import-section,
+            .pomodoro-widget,
+            .item-controls,
+            button {
+                display: none !important;
+            }
+
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .dashboard-panel {
+                page-break-before: always;
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: var(--accent-success);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 8px;
+            box-shadow: var(--shadow-lg);
+            animation: slideIn 0.3s ease-out;
+            z-index: 2000;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Study Progress Tracker</h1>
+            <div class="header-controls">
+                <button onclick="app.exportData()" accesskey="e">Export JSON</button>
+                <button onclick="app.importData()" accesskey="i">Import JSON</button>
+                <button class="secondary" onclick="app.toggleTheme()">Toggle Dark Mode</button>
+                <button class="secondary" onclick="app.toggleHighContrast()">High Contrast</button>
+                <button class="secondary" onclick="window.print()">Print Report</button>
+                <button class="danger" onclick="app.clearAllData()">Clear All Data</button>
+            </div>
+        </header>
+
+        <div class="import-section">
+            <h2>Import Course Content</h2>
+            <textarea id="importText" placeholder="Paste your course table of contents here...&#10;&#10;Example:&#10;01. Introduction to the Course&#10;    1. Introduction.mp4&#10;    2. Course Resources.html&#10;&#10;02. Python begins!!&#10;    1. Welcome to the module on Python.html&#10;    2. Datatypes & Operators.mp4"></textarea>
+            <div style="margin-top: 12px; display: flex; gap: 8px;">
+                <button onclick="app.parseAndImport()">Parse & Import</button>
+                <button class="secondary" onclick="app.loadSampleData()">Load Sample Data</button>
+            </div>
+        </div>
+
+        <div class="main-layout">
+            <div class="checklist-panel">
+                <h2 style="margin-bottom: 16px;">Course Checklist</h2>
+                <div id="modulesList"></div>
+            </div>
+
+            <div class="dashboard-panel">
+                <h2 style="margin-bottom: 16px;">Progress Dashboard</h2>
+
+                <div class="progress-circle">
+                    <svg width="150" height="150">
+                        <circle class="progress-circle-bg" cx="75" cy="75" r="65"></circle>
+                        <circle id="progressCircleFill" class="progress-circle-fill" cx="75" cy="75" r="65"></circle>
+                    </svg>
+                    <div class="progress-text" id="overallPercent">0%</div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value" id="itemsDone">0</div>
+                        <div class="stat-label">Items Done</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="itemsTotal">0</div>
+                        <div class="stat-label">Total Items</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="timeSpent">0h</div>
+                        <div class="stat-label">Time Spent</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="timeTarget">0h</div>
+                        <div class="stat-label">Time Target</div>
+                    </div>
+                </div>
+
+                <div class="pomodoro-widget">
+                    <h3>Pomodoro Timer</h3>
+                    <div class="pomodoro-ring">
+                        <svg width="200" height="200">
+                            <circle class="progress-circle-bg" cx="100" cy="100" r="90" stroke-width="8"></circle>
+                            <circle id="pomodoroRing" class="progress-circle-fill" cx="100" cy="100" r="90" stroke-width="8"></circle>
+                        </svg>
+                        <div class="pomodoro-timer" id="pomodoroTimer">25:00</div>
+                    </div>
+                    <div class="pomodoro-controls">
+                        <button id="pomodoroStart" onclick="app.pomodoro.start()" accesskey="p">Start</button>
+                        <button id="pomodoroPause" class="secondary hidden" onclick="app.pomodoro.pause()">Pause</button>
+                        <button class="secondary" onclick="app.pomodoro.reset()">Reset</button>
+                        <button class="secondary" onclick="app.showPomodoroSettings()">Settings</button>
+                    </div>
+                    <div id="pomodoroStatus" style="margin-top: 12px; font-size: 13px; color: var(--text-secondary);"></div>
+                </div>
+
+                <div class="settings-section">
+                    <h3 style="margin-bottom: 12px;">Study Goals</h3>
+                    <div class="settings-row">
+                        <span class="settings-label">Daily Goal (minutes):</span>
+                        <input type="number" id="dailyGoal" value="360" min="30" max="720" onchange="app.updateGoals()">
+                    </div>
+                    <div class="settings-row">
+                        <span class="settings-label">Days per Week:</span>
+                        <input type="number" id="daysPerWeek" value="6" min="1" max="7" onchange="app.updateGoals()">
+                    </div>
+                </div>
+
+                <div class="weekly-progress">
+                    <h3>This Week's Progress</h3>
+                    <div class="weekly-bars" id="weeklyBars"></div>
+                    <div style="margin-top: 12px; font-size: 13px; text-align: center;">
+                        <span id="weekProgress">0%</span> of weekly goal
+                    </div>
+                </div>
+
+                <div class="eta-section">
+                    <div class="settings-label">Estimated Time to Completion</div>
+                    <div class="eta-value" id="etaValue">-</div>
+                </div>
+
+                <button class="secondary" onclick="app.showSessionHistory()" style="width: 100%; margin-top: 12px;">View Session History</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalTitle">Modal</h3>
+                <button class="close-btn" onclick="app.closeModal()">×</button>
+            </div>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // Main application state and logic
+        const app = {
+            state: {
+                modules: [],
+                sessions: [],
+                dailyGoalMinutes: 360,
+                daysPerWeek: 6,
+                pomodoroSettings: {
+                    workDuration: 25,
+                    shortBreak: 5,
+                    longBreak: 15,
+                    cyclesBeforeLongBreak: 4
+                },
+                currentPomodoroItem: null,
+                theme: 'light'
+            },
+
+            pomodoro: {
+                timeRemaining: 25 * 60,
+                totalTime: 25 * 60,
+                isRunning: false,
+                isPaused: false,
+                interval: null,
+                cycleCount: 0,
+                mode: 'work',
+
+                start() {
+                    if (!this.isRunning) {
+                        this.isRunning = true;
+                        this.isPaused = false;
+                        document.getElementById('pomodoroStart').classList.add('hidden');
+                        document.getElementById('pomodoroPause').classList.remove('hidden');
+
+                        this.interval = setInterval(() => {
+                            if (this.timeRemaining > 0) {
+                                this.timeRemaining--;
+                                this.updateDisplay();
+                            } else {
+                                this.complete();
+                            }
+                        }, 1000);
+                    }
+                },
+
+                pause() {
+                    if (this.isRunning) {
+                        this.isRunning = false;
+                        this.isPaused = true;
+                        clearInterval(this.interval);
+                        document.getElementById('pomodoroStart').classList.remove('hidden');
+                        document.getElementById('pomodoroPause').classList.add('hidden');
+                    }
+                },
+
+                reset() {
+                    this.isRunning = false;
+                    this.isPaused = false;
+                    clearInterval(this.interval);
+                    this.timeRemaining = app.state.pomodoroSettings.workDuration * 60;
+                    this.totalTime = this.timeRemaining;
+                    this.mode = 'work';
+                    this.updateDisplay();
+                    document.getElementById('pomodoroStart').classList.remove('hidden');
+                    document.getElementById('pomodoroPause').classList.add('hidden');
+                },
+
+                complete() {
+                    clearInterval(this.interval);
+                    this.isRunning = false;
+
+                    const duration = Math.round(this.totalTime / 60);
+
+                    if (this.mode === 'work') {
+                        app.logSession(duration, app.state.currentPomodoroItem);
+                        this.cycleCount++;
+
+                        if (this.cycleCount >= app.state.pomodoroSettings.cyclesBeforeLongBreak) {
+                            this.timeRemaining = app.state.pomodoroSettings.longBreak * 60;
+                            this.mode = 'longBreak';
+                            this.cycleCount = 0;
+                        } else {
+                            this.timeRemaining = app.state.pomodoroSettings.shortBreak * 60;
+                            this.mode = 'shortBreak';
+                        }
+                    } else {
+                        this.timeRemaining = app.state.pomodoroSettings.workDuration * 60;
+                        this.mode = 'work';
+                    }
+
+                    this.totalTime = this.timeRemaining;
+                    this.updateDisplay();
+
+                    app.showNotification(`Pomodoro ${this.mode === 'work' ? 'work' : 'break'} session complete!`);
+
+                    if ('Notification' in window && Notification.permission === 'granted') {
+                        new Notification('Pomodoro Complete', {
+                            body: `${this.mode === 'work' ? 'Work' : 'Break'} session finished!`,
+                            icon: '📚'
+                        });
+                    }
+
+                    document.getElementById('pomodoroStart').classList.remove('hidden');
+                    document.getElementById('pomodoroPause').classList.add('hidden');
+                },
+
+                updateDisplay() {
+                    const minutes = Math.floor(this.timeRemaining / 60);
+                    const seconds = this.timeRemaining % 60;
+                    document.getElementById('pomodoroTimer').textContent =
+                        `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+                    const progress = 1 - (this.timeRemaining / this.totalTime);
+                    const circumference = 2 * Math.PI * 90;
+                    const offset = circumference * (1 - progress);
+                    document.getElementById('pomodoroRing').style.strokeDasharray = `${circumference}`;
+                    document.getElementById('pomodoroRing').style.strokeDashoffset = offset;
+
+                    const statusText = this.mode === 'work' ? 'Work Session' :
+                                      this.mode === 'shortBreak' ? 'Short Break' : 'Long Break';
+                    document.getElementById('pomodoroStatus').textContent =
+                        `${statusText} ${this.isRunning ? '(Running)' : this.isPaused ? '(Paused)' : ''}`;
+                }
+            },
+
+            init() {
+                this.loadState();
+                this.render();
+                this.setupKeyboardShortcuts();
+                this.updateDashboard();
+                this.pomodoro.updateDisplay();
+
+                if ('Notification' in window && Notification.permission === 'default') {
+                    Notification.requestPermission();
+                }
+
+                if (this.state.modules.length === 0) {
+                    this.loadSampleData();
+                }
+            },
+
+            parseAndImport() {
+                const text = document.getElementById('importText').value.trim();
+                if (!text) {
+                    alert('Please paste some content first!');
+                    return;
+                }
+
+                const modules = this.parseContent(text);
+                if (modules.length === 0) {
+                    alert('Could not parse any modules. Please check the format.');
+                    return;
+                }
+
+                this.state.modules = modules;
+                this.saveState();
+                this.render();
+                this.updateDashboard();
+                this.showNotification(`Imported ${modules.length} modules successfully!`);
+            },
+
+            parseContent(text) {
+                const lines = text.split('\n').map(l => l.trimEnd());
+                const modules = [];
+                let currentModule = null;
+
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+
+                    // Match module headers: "01. Module Name" or "1. Module Name"
+                    const moduleMatch = line.match(/^\s*(\d{1,3})\.\s+(.+)$/);
+                    if (moduleMatch && !line.match(/^\s{4,}/)) {
+                        if (currentModule) {
+                            modules.push(currentModule);
+                        }
+                        currentModule = {
+                            id: this.generateId(),
+                            title: moduleMatch[2].trim(),
+                            index: parseInt(moduleMatch[1]),
+                            items: []
+                        };
+                        continue;
+                    }
+
+                    // Match items: "    1. Item.mp4" or "    - Item" or "    1) Item"
+                    if (currentModule && line.match(/^\s{2,}/)) {
+                        const itemText = line.trim();
+                        const itemMatch = itemText.match(/^[\d]+[\.\)]\s*(.+)$/) ||
+                                         itemText.match(/^[-•]\s*(.+)$/) ||
+                                         [null, itemText];
+
+                        if (itemMatch) {
+                            const title = itemMatch[1].trim();
+                            const typeHint = title.match(/\.(mp4|html|pdf|txt|docx?)$/i)?.[1] || 'item';
+
+                            currentModule.items.push({
+                                id: this.generateId(),
+                                title: title,
+                                typeHint: typeHint.toLowerCase(),
+                                estimatedMinutes: 0,
+                                done: false,
+                                timeSpentMinutes: 0
+                            });
+                        }
+                    }
+                }
+
+                if (currentModule) {
+                    modules.push(currentModule);
+                }
+
+                return modules;
+            },
+
+            loadSampleData() {
+                const sampleText = `Udemy - Generative AI Masters 2025 - NLP, Transformers & Gen AI
+
+01. Introduction to the Course
+    1. Introduction.mp4
+    2. Course Resources.html
+
+02. Python begins!!
+    1. Welcome to the module on Python.html
+    2. Introduction.mp4
+    3. Datatypes & Operators.mp4
+    4. Variables & Keywords.mp4
+    5. Control Flow.mp4
+    6. Functions.mp4
+
+03. Python Data Structures
+    1. Lists.mp4
+    2. Tuples.mp4
+    3. Dictionaries.mp4
+    4. Sets.mp4
+    5. Practice Exercises.html
+
+04. Python File Handling
+    1. Reading Files.mp4
+    2. Writing Files.mp4
+    3. CSV Files.mp4
+    4. JSON Files.mp4
+
+05. Object Oriented Programming
+    1. Classes and Objects.mp4
+    2. Inheritance.mp4
+    3. Polymorphism.mp4
+    4. Encapsulation.mp4
+
+06. NumPy Fundamentals
+    1. NumPy Arrays.mp4
+    2. Array Operations.mp4
+    3. Broadcasting.mp4
+    4. Linear Algebra.mp4
+
+07. Pandas for Data Analysis
+    1. DataFrames.mp4
+    2. Data Cleaning.mp4
+    3. Data Transformation.mp4
+    4. Grouping and Aggregation.mp4
+
+08. Data Visualization
+    1. Matplotlib Basics.mp4
+    2. Seaborn.mp4
+    3. Plotly Interactive Charts.mp4
+
+09. Introduction to NLP
+    1. Text Processing.mp4
+    2. Tokenization.mp4
+    3. Stop Words.mp4
+    4. Stemming and Lemmatization.mp4
+
+10. Advanced NLP Techniques
+    1. TF-IDF.mp4
+    2. Word Embeddings.mp4
+    3. Word2Vec.mp4
+    4. GloVe.mp4
+
+11. Neural Networks Basics
+    1. Perceptron.mp4
+    2. Activation Functions.mp4
+    3. Backpropagation.mp4
+    4. Gradient Descent.mp4
+
+12. Deep Learning with PyTorch
+    1. PyTorch Tensors.mp4
+    2. Building Neural Networks.mp4
+    3. Training Models.mp4
+    4. Model Evaluation.mp4
+
+13. Transformers Architecture
+    1. Attention Mechanism.mp4
+    2. Self-Attention.mp4
+    3. Multi-Head Attention.mp4
+    4. Position Encoding.mp4
+
+14. BERT and Transfer Learning
+    1. BERT Architecture.mp4
+    2. Fine-tuning BERT.mp4
+    3. Text Classification.mp4
+    4. Named Entity Recognition.mp4
+
+15. GPT and Language Models
+    1. GPT Architecture.mp4
+    2. Text Generation.mp4
+    3. Prompt Engineering.mp4
+    4. Few-Shot Learning.mp4
+
+16. Building Generative AI Applications
+    1. OpenAI API.mp4
+    2. Building a Chatbot.mp4
+    3. Text Summarization.mp4
+    4. Content Generation.mp4
+
+17. Final Project
+    1. Project Overview.mp4
+    2. Project Requirements.pdf
+    3. Submit Your Project.html`;
+
+                document.getElementById('importText').value = sampleText;
+                this.parseAndImport();
+            },
+
+            render() {
+                const container = document.getElementById('modulesList');
+                if (this.state.modules.length === 0) {
+                    container.innerHTML = '<div class="empty-state">No modules yet. Import some content to get started!</div>';
+                    return;
+                }
+
+                container.innerHTML = this.state.modules.map(module => `
+                    <div class="module" data-module-id="${module.id}">
+                        <div class="module-header" onclick="app.toggleModule('${module.id}')">
+                            <span class="expand-icon">▼</span>
+                            <span class="module-title">${module.title}</span>
+                            <span class="module-stats">
+                                ${this.getModuleDoneCount(module)} / ${module.items.length}
+                            </span>
+                        </div>
+                        <div class="module-progress-bar">
+                            <div class="module-progress-fill" style="width: ${this.getModuleProgress(module)}%"></div>
+                        </div>
+                        <div class="module-items" data-module-id="${module.id}">
+                            ${module.items.map(item => this.renderItem(module.id, item)).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            },
+
+            renderItem(moduleId, item) {
+                const icon = this.getItemIcon(item.typeHint);
+                return `
+                    <div class="item ${item.done ? 'completed' : ''}" data-item-id="${item.id}">
+                        <input type="checkbox" class="item-checkbox"
+                               ${item.done ? 'checked' : ''}
+                               onchange="app.toggleItem('${moduleId}', '${item.id}')"
+                               aria-label="Mark ${item.title} as complete">
+                        <span class="item-icon">${icon}</span>
+                        <span class="item-title">${item.title}</span>
+                        <span class="item-time">${item.timeSpentMinutes}m</span>
+                        <div class="item-controls">
+                            <button onclick="app.startPomodoroForItem('${moduleId}', '${item.id}')">⏱</button>
+                            <button class="secondary" onclick="app.addTimeToItem('${moduleId}', '${item.id}')">+ Time</button>
+                        </div>
+                    </div>
+                `;
+            },
+
+            getItemIcon(typeHint) {
+                const icons = {
+                    mp4: '🎥',
+                    html: '📄',
+                    pdf: '📕',
+                    txt: '📝',
+                    doc: '📘',
+                    docx: '📘',
+                    item: '📌'
+                };
+                return icons[typeHint] || icons.item;
+            },
+
+            toggleModule(moduleId) {
+                const header = document.querySelector(`[data-module-id="${moduleId}"] .module-header`);
+                const items = document.querySelector(`.module-items[data-module-id="${moduleId}"]`);
+
+                header.classList.toggle('collapsed');
+                items.classList.toggle('collapsed');
+            },
+
+            toggleItem(moduleId, itemId) {
+                const module = this.state.modules.find(m => m.id === moduleId);
+                const item = module.items.find(i => i.id === itemId);
+                item.done = !item.done;
+
+                this.saveState();
+                this.render();
+                this.updateDashboard();
+            },
+
+            startPomodoroForItem(moduleId, itemId) {
+                this.state.currentPomodoroItem = { moduleId, itemId };
+                this.pomodoro.reset();
+                this.pomodoro.start();
+                this.showNotification('Pomodoro started for this item!');
+            },
+
+            addTimeToItem(moduleId, itemId) {
+                const minutes = prompt('How many minutes to add?', '25');
+                if (minutes && !isNaN(minutes)) {
+                    const module = this.state.modules.find(m => m.id === moduleId);
+                    const item = module.items.find(i => i.id === itemId);
+                    item.timeSpentMinutes += parseInt(minutes);
+
+                    this.logSession(parseInt(minutes), { moduleId, itemId });
+                    this.saveState();
+                    this.render();
+                    this.updateDashboard();
+                }
+            },
+
+            logSession(duration, itemRef) {
+                const session = {
+                    id: this.generateId(),
+                    timestamp: Date.now(),
+                    durationMinutes: duration,
+                    itemRef: itemRef
+                };
+
+                this.state.sessions.push(session);
+
+                if (itemRef) {
+                    const module = this.state.modules.find(m => m.id === itemRef.moduleId);
+                    if (module) {
+                        const item = module.items.find(i => i.id === itemRef.itemId);
+                        if (item) {
+                            item.timeSpentMinutes += duration;
+                        }
+                    }
+                }
+
+                this.saveState();
+                this.render();
+                this.updateDashboard();
+            },
+
+            getModuleProgress(module) {
+                if (module.items.length === 0) return 0;
+                const doneCount = module.items.filter(i => i.done).length;
+                return Math.round((doneCount / module.items.length) * 100);
+            },
+
+            getModuleDoneCount(module) {
+                return module.items.filter(i => i.done).length;
+            },
+
+            updateDashboard() {
+                const totalItems = this.state.modules.reduce((sum, m) => sum + m.items.length, 0);
+                const doneItems = this.state.modules.reduce((sum, m) =>
+                    sum + m.items.filter(i => i.done).length, 0);
+                const totalTimeSpent = this.state.modules.reduce((sum, m) =>
+                    sum + m.items.reduce((s, i) => s + i.timeSpentMinutes, 0), 0);
+
+                const overallPercent = totalItems > 0 ? Math.round((doneItems / totalItems) * 100) : 0;
+
+                document.getElementById('overallPercent').textContent = `${overallPercent}%`;
+                document.getElementById('itemsDone').textContent = doneItems;
+                document.getElementById('itemsTotal').textContent = totalItems;
+                document.getElementById('timeSpent').textContent = `${Math.round(totalTimeSpent / 60)}h`;
+
+                const weekTarget = this.state.dailyGoalMinutes * this.state.daysPerWeek;
+                document.getElementById('timeTarget').textContent = `${Math.round(weekTarget / 60)}h`;
+
+                const circumference = 2 * Math.PI * 65;
+                const offset = circumference * (1 - overallPercent / 100);
+                document.getElementById('progressCircleFill').style.strokeDasharray = `${circumference}`;
+                document.getElementById('progressCircleFill').style.strokeDashoffset = offset;
+
+                this.updateWeeklyProgress();
+                this.updateETA();
+            },
+
+            updateWeeklyProgress() {
+                const now = new Date();
+                const dayOfWeek = now.getDay();
+                const startOfWeek = new Date(now);
+                startOfWeek.setDate(now.getDate() - dayOfWeek);
+                startOfWeek.setHours(0, 0, 0, 0);
+
+                const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                const dailyMinutes = new Array(7).fill(0);
+
+                this.state.sessions.forEach(session => {
+                    const sessionDate = new Date(session.timestamp);
+                    if (sessionDate >= startOfWeek) {
+                        const dayIndex = sessionDate.getDay();
+                        dailyMinutes[dayIndex] += session.durationMinutes;
+                    }
+                });
+
+                const maxMinutes = this.state.dailyGoalMinutes;
+                const barsHtml = weekDays.map((day, i) => {
+                    const minutes = dailyMinutes[i];
+                    const height = maxMinutes > 0 ? (minutes / maxMinutes) * 100 : 0;
+                    const isActive = minutes > 0;
+                    return `
+                        <div style="flex: 1; text-align: center;">
+                            <div class="day-bar ${isActive ? 'active' : ''}"
+                                 style="height: ${Math.min(height, 100)}%"
+                                 data-minutes="${minutes}"></div>
+                            <div class="day-label">${day}</div>
+                        </div>
+                    `;
+                }).join('');
+
+                document.getElementById('weeklyBars').innerHTML = barsHtml;
+
+                const weekTotal = dailyMinutes.reduce((sum, m) => sum + m, 0);
+                const weekTarget = this.state.dailyGoalMinutes * this.state.daysPerWeek;
+                const weekPercent = weekTarget > 0 ? Math.round((weekTotal / weekTarget) * 100) : 0;
+
+                document.getElementById('weekProgress').textContent =
+                    `${weekPercent}% (${weekTotal}/${weekTarget} min)`;
+            },
+
+            updateETA() {
+                const totalItems = this.state.modules.reduce((sum, m) => sum + m.items.length, 0);
+                const doneItems = this.state.modules.reduce((sum, m) =>
+                    sum + m.items.filter(i => i.done).length, 0);
+                const remainingItems = totalItems - doneItems;
+
+                if (remainingItems === 0) {
+                    document.getElementById('etaValue').textContent = 'Course Complete!';
+                    return;
+                }
+
+                const totalTimeSpent = this.state.modules.reduce((sum, m) =>
+                    sum + m.items.reduce((s, i) => s + i.timeSpentMinutes, 0), 0);
+
+                const avgMinutesPerItem = doneItems > 0 ? totalTimeSpent / doneItems : 30;
+                const estimatedRemainingMinutes = remainingItems * avgMinutesPerItem;
+
+                const weeklyMinutes = this.state.dailyGoalMinutes * this.state.daysPerWeek;
+                if (weeklyMinutes === 0) {
+                    document.getElementById('etaValue').textContent = 'Set study goals';
+                    return;
+                }
+
+                const weeksRemaining = Math.ceil(estimatedRemainingMinutes / weeklyMinutes);
+                const daysRemaining = Math.ceil(estimatedRemainingMinutes / this.state.dailyGoalMinutes);
+
+                if (weeksRemaining <= 1) {
+                    document.getElementById('etaValue').textContent = `${daysRemaining} days`;
+                } else {
+                    document.getElementById('etaValue').textContent = `${weeksRemaining} weeks (${daysRemaining} days)`;
+                }
+            },
+
+            updateGoals() {
+                this.state.dailyGoalMinutes = parseInt(document.getElementById('dailyGoal').value) || 360;
+                this.state.daysPerWeek = parseInt(document.getElementById('daysPerWeek').value) || 6;
+                this.saveState();
+                this.updateDashboard();
+            },
+
+            showPomodoroSettings() {
+                const settings = this.state.pomodoroSettings;
+                const html = `
+                    <div style="margin: 16px 0;">
+                        <label style="display: block; margin-bottom: 8px;">
+                            Work Duration (minutes):
+                            <input type="number" id="workDuration" value="${settings.workDuration}"
+                                   min="1" max="60" style="width: 100%; margin-top: 4px;">
+                        </label>
+                    </div>
+                    <div style="margin: 16px 0;">
+                        <label style="display: block; margin-bottom: 8px;">
+                            Short Break (minutes):
+                            <input type="number" id="shortBreak" value="${settings.shortBreak}"
+                                   min="1" max="30" style="width: 100%; margin-top: 4px;">
+                        </label>
+                    </div>
+                    <div style="margin: 16px 0;">
+                        <label style="display: block; margin-bottom: 8px;">
+                            Long Break (minutes):
+                            <input type="number" id="longBreak" value="${settings.longBreak}"
+                                   min="1" max="60" style="width: 100%; margin-top: 4px;">
+                        </label>
+                    </div>
+                    <div style="margin: 16px 0;">
+                        <label style="display: block; margin-bottom: 8px;">
+                            Cycles Before Long Break:
+                            <input type="number" id="cyclesBeforeLongBreak" value="${settings.cyclesBeforeLongBreak}"
+                                   min="1" max="10" style="width: 100%; margin-top: 4px;">
+                        </label>
+                    </div>
+                    <button onclick="app.savePomodoroSettings()" style="width: 100%;">Save Settings</button>
+                `;
+
+                this.showModal('Pomodoro Settings', html);
+            },
+
+            savePomodoroSettings() {
+                this.state.pomodoroSettings = {
+                    workDuration: parseInt(document.getElementById('workDuration').value) || 25,
+                    shortBreak: parseInt(document.getElementById('shortBreak').value) || 5,
+                    longBreak: parseInt(document.getElementById('longBreak').value) || 15,
+                    cyclesBeforeLongBreak: parseInt(document.getElementById('cyclesBeforeLongBreak').value) || 4
+                };
+
+                this.pomodoro.reset();
+                this.saveState();
+                this.closeModal();
+                this.showNotification('Pomodoro settings saved!');
+            },
+
+            showSessionHistory() {
+                const sessions = [...this.state.sessions].reverse();
+                const html = `
+                    <div class="session-history">
+                        ${sessions.length === 0 ? '<div class="empty-state">No sessions yet</div>' : ''}
+                        ${sessions.map(session => {
+                            const date = new Date(session.timestamp);
+                            let itemTitle = 'Unassigned';
+
+                            if (session.itemRef) {
+                                const module = this.state.modules.find(m => m.id === session.itemRef.moduleId);
+                                if (module) {
+                                    const item = module.items.find(i => i.id === session.itemRef.itemId);
+                                    if (item) {
+                                        itemTitle = `${module.title} → ${item.title}`;
+                                    }
+                                }
+                            }
+
+                            return `
+                                <div class="session-item">
+                                    <div><strong>${session.durationMinutes} minutes</strong></div>
+                                    <div>${itemTitle}</div>
+                                    <div style="color: var(--text-secondary); font-size: 12px;">
+                                        ${date.toLocaleString()}
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+
+                this.showModal('Session History', html);
+            },
+
+            showModal(title, bodyHtml) {
+                document.getElementById('modalTitle').textContent = title;
+                document.getElementById('modalBody').innerHTML = bodyHtml;
+                document.getElementById('modal').classList.add('active');
+            },
+
+            closeModal() {
+                document.getElementById('modal').classList.remove('active');
+            },
+
+            exportData() {
+                const data = JSON.stringify(this.state, null, 2);
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `study-tracker-${Date.now()}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                this.showNotification('Data exported successfully!');
+            },
+
+            importData() {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.json';
+                input.onchange = (e) => {
+                    const file = e.target.files[0];
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        try {
+                            const data = JSON.parse(event.target.result);
+                            this.state = data;
+                            this.saveState();
+                            this.render();
+                            this.updateDashboard();
+                            this.pomodoro.reset();
+                            document.getElementById('dailyGoal').value = this.state.dailyGoalMinutes;
+                            document.getElementById('daysPerWeek').value = this.state.daysPerWeek;
+                            this.showNotification('Data imported successfully!');
+                        } catch (err) {
+                            alert('Error importing data: ' + err.message);
+                        }
+                    };
+                    reader.readAsText(file);
+                };
+                input.click();
+            },
+
+            toggleTheme() {
+                document.body.classList.toggle('dark-theme');
+                this.state.theme = document.body.classList.contains('dark-theme') ? 'dark' : 'light';
+                this.saveState();
+            },
+
+            toggleHighContrast() {
+                document.body.classList.toggle('high-contrast');
+            },
+
+            clearAllData() {
+                if (confirm('Are you sure you want to clear all data? This cannot be undone.')) {
+                    localStorage.removeItem('studyTrackerState');
+                    location.reload();
+                }
+            },
+
+            showNotification(message) {
+                const notif = document.createElement('div');
+                notif.className = 'notification';
+                notif.textContent = message;
+                document.body.appendChild(notif);
+
+                setTimeout(() => {
+                    notif.remove();
+                }, 3000);
+            },
+
+            setupKeyboardShortcuts() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.ctrlKey && e.key === 'e') {
+                        e.preventDefault();
+                        this.exportData();
+                    }
+
+                    if (e.ctrlKey && e.key === 'i') {
+                        e.preventDefault();
+                        this.importData();
+                    }
+
+                    if (e.key === 'p' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+                        e.preventDefault();
+                        if (this.pomodoro.isRunning) {
+                            this.pomodoro.pause();
+                        } else {
+                            this.pomodoro.start();
+                        }
+                    }
+                });
+            },
+
+            saveState() {
+                localStorage.setItem('studyTrackerState', JSON.stringify(this.state));
+            },
+
+            loadState() {
+                const saved = localStorage.getItem('studyTrackerState');
+                if (saved) {
+                    try {
+                        const data = JSON.parse(saved);
+                        this.state = { ...this.state, ...data };
+
+                        if (this.state.theme === 'dark') {
+                            document.body.classList.add('dark-theme');
+                        }
+
+                        document.getElementById('dailyGoal').value = this.state.dailyGoalMinutes;
+                        document.getElementById('daysPerWeek').value = this.state.daysPerWeek;
+                    } catch (err) {
+                        console.error('Error loading state:', err);
+                    }
+                }
+            },
+
+            generateId() {
+                return Date.now().toString(36) + Math.random().toString(36).substring(2);
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            app.init();
+        });
+
+        window.addEventListener('beforeunload', () => {
+            app.pomodoro.pause();
+        });
+    </script>
+</body>
+</html>
